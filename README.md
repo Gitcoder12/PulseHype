@@ -1,5 +1,28 @@
 # PulseHype 🔥
 
+<!-- BOOK-NAV-START -->
+## Contents
+
+| Chapter | Type |
+|---|---|
+| 01 · [Live Demo (local)](#live-demo-local) | Chapter |
+| 02 · [What it does](#what-it-does) | Chapter |
+| 03 · [API Endpoints](#api-endpoints) | Chapter |
+| 04 · [Architecture](#architecture) | Chapter |
+| 05 · [Why this design?](#why-this-design) | Section |
+| 06 · [Hype Score formula (interview-ready)](#hype-score-formula-interview-ready) | Chapter |
+| 07 · [Tech Stack](#tech-stack) | Chapter |
+| 08 · [License](#license) | Chapter |
+| 09 · [AI-maintained project notes (secondary — 2026-11-13)](#ai-maintained-project-notes-secondary-2026-11-13) | Chapter |
+| 10 · [Engineering Audit & Handover — 2026-11-17](#engineering-audit-handover-2026-11-17) | Chapter |
+| 11 · [Confirmed findings](#confirmed-findings) | Section |
+| 12 · [Next actions](#next-actions) | Section |
+| 13 · [Examples Used](#examples-used) | Chapter |
+<!-- BOOK-NAV-END -->
+
+---
+
+
 **Real-time viral content radar.**  
 Cuts through the noise and shows only what’s actually blowing up right now — ranked by engagement velocity + sentiment intensity.
 
@@ -122,8 +145,3 @@ This section supplements the maintainer-authored README above. The original text
 - Comparing engagement velocity across posts
 - Detecting sentiment shifts in a trending topic
 
----
-
-## Repository navigation
-
-[Alphabetical file index](FILE_INDEX.md)
