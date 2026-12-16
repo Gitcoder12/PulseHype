@@ -9,15 +9,41 @@ import os
 import time
 import hashlib
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 
 import requests
 import feedparser
 from flask import Flask, jsonify, send_from_directory
-from flask_cors import CORS
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 app = Flask(__name__, static_folder=ROOT, static_url_path="")
-CORS(app)
+
+def safe_http_url(value: Any) -> Optional[str]:
+    """Return an absolute HTTP(S) URL, rejecting unsafe or malformed schemes."""
+    if not isinstance(value, str):
+        return None
+
+    candidate = value.strip()
+    if not candidate or any(ord(character) < 32 for character in candidate):
+        return None
+
+    try:
+        parsed = urlsplit(candidate)
+        hostname = parsed.hostname
+        parsed.port  # Force validation of malformed ports.
+    except ValueError:
+        return None
+
+    if (
+        parsed.scheme.lower() not in {"http", "https"}
+        or not hostname
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        return None
+
+    return candidate
+
 
 CACHE_TTL = 60
 _cache: Dict[str, tuple] = {}
@@ -87,33 +113,66 @@ def sentiment(title: str) -> Dict[str, Any]:
     return {"label": "neutral", "icon": "🔵", "score": 0}
 
 
-def hype_score(post: Dict) -> int:
-    ups = post.get("ups", 0) or 0
-    comments = post.get("num_comments", 0) or 0
-    created = post.get("created_utc", time.time())
+def hype_score(post: Dict) -> Optional[int]:
+    """Score measured Hacker News engagement only; RSS has no vote counters."""
+    if post.get("source") != "hackernews":
+        return None
+
+    ups = post.get("ups")
+    comments = post.get("num_comments")
+    created = post.get("created_utc")
+    if (
+        isinstance(ups, bool)
+        or not isinstance(ups, (int, float))
+        or isinstance(comments, bool)
+        or not isinstance(comments, (int, float))
+        or isinstance(created, bool)
+        or not isinstance(created, (int, float))
+    ):
+        return None
+
     hour_age = max(1.0, (time.time() - created) / 3600.0)
     velocity = (ups + comments * 3) / ((hour_age + 2) ** 1.5)
     return min(99, max(5, round(velocity / 8)))
 
 
 def enrich(post: Dict) -> Dict:
-    return {
+    source = post.get("source", "rss")
+    url = safe_http_url(post.get("url")) or safe_http_url(post.get("permalink"))
+    permalink = safe_http_url(post.get("permalink")) or url
+
+    if source == "hackernews":
+        ups = post.get("ups")
+        comments = post.get("num_comments")
+        ratio = post.get("upvote_ratio")
+    else:
+        # RSS feeds do not publish Hacker News votes or comment counts.
+        ups = None
+        comments = None
+        ratio = None
+
+    created = post.get("created_utc")
+    if isinstance(created, bool) or not isinstance(created, (int, float)):
+        created = time.time()
+
+    enriched = {
         "id": post.get("id"),
         "title": post.get("title"),
         "subreddit": post.get("subreddit", "news"),
         "author": post.get("author", "unknown"),
-        "ups": post.get("ups", 0),
-        "num_comments": post.get("num_comments", 0),
-        "upvote_ratio": post.get("upvote_ratio", 0.9),
-        "created_utc": post.get("created_utc", time.time()),
-        "permalink": post.get("permalink") or post.get("url"),
-        "url": post.get("url"),
+        "ups": ups,
+        "num_comments": comments,
+        "upvote_ratio": ratio,
+        "created_utc": created,
+        "permalink": permalink,
+        "url": url,
         "over_18": False,
         "link_flair_text": None,
-        "hype": hype_score(post),
-        "sentiment": sentiment(post.get("title", "")),
-        "source": post.get("source", "rss"),
+        "source": source,
     }
+    enriched["hype"] = hype_score(enriched)
+    enriched["sentiment"] = sentiment(post.get("title", ""))
+    return enriched
 
 
 def fetch_hn(limit: int = 40) -> List[Dict]:
@@ -189,11 +248,11 @@ def fetch_rss(urls: List[str], label: str, limit: int = 30) -> List[Dict]:
                     "title": title,
                     "subreddit": label,
                     "author": entry.get("author", label),
-                    "ups": 50 + (abs(hash(title)) % 200),
-                    "num_comments": 5 + (abs(hash(title)) % 40),
+                    "ups": None,
+                    "num_comments": None,
                     "created_utc": _parse_date(entry),
                     "permalink": link,
-                    "url": link,
+                    "url": safe_http_url(link),
                     "source": "rss",
                 })
             print(f"[RSS] Got {len(feed.entries)} entries from {url}")
@@ -258,7 +317,7 @@ def get_feed(feed_name: str):
             seen.add(pid)
             unique.append(enrich(p))
 
-    unique.sort(key=lambda x: x["hype"], reverse=True)
+    unique.sort(key=lambda x: (x["hype"] is not None, x["hype"] or 0, x["created_utc"]), reverse=True)
     _set_cache(cache_key, unique)
     print(f"[API] /api/feed/{feed_name} → {len(unique)} posts")
     return jsonify({"feed": feed_name, "cached": False, "posts": unique, "count": len(unique)})
@@ -273,16 +332,24 @@ def trending():
 
     raw = fetch_hn(25)
     unique = [enrich(p) for p in raw]
-    unique.sort(key=lambda x: x["hype"], reverse=True)
+    unique.sort(key=lambda x: (x["hype"] is not None, x["hype"] or 0, x["created_utc"]), reverse=True)
     top = unique[:15]
     _set_cache(cache_key, top)
     print(f"[API] /api/trending → {len(top)} posts")
     return jsonify({"posts": top})
 
 
+def run_local() -> None:
+    """Run the built-in server for local development only."""
+    host = os.getenv("PULSEHYPE_HOST", "127.0.0.1")
+    port = int(os.getenv("PORT", "5000"))
+    app.run(host=host, port=port, debug=False)
+
+
 if __name__ == "__main__":
     print("=" * 55)
-    print("PulseHype v1.4  |  HN + RSS only  |  ZERO Reddit")
-    print("http://localhost:5000")
+    print("PulseHype v1.5  |  Hacker News + RSS")
+    print("Local development server: http://127.0.0.1:5000")
+    print("Use a production WSGI server for deployment.")
     print("=" * 55)
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    run_local()
