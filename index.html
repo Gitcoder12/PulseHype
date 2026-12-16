@@ -161,11 +161,8 @@ function toggleDensity(){document.body.classList.toggle("compact");state.compact
 function formatNum(n){if(n==null||!Number.isFinite(Number(n)))return "—";n=Number(n);if(n>=1e6)return(n/1e6).toFixed(1)+"M";if(n>=1e3)return(n/1e3).toFixed(1)+"k";return String(n)}
 function timeAgo(utc){const m=Math.floor((Date.now()/1000-utc)/60);if(m<1)return"just now";if(m<60)return m+"m";const h=Math.floor(m/60);if(h<24)return h+"h";return Math.floor(h/24)+"d"}
 function hypeColor(s){if(s>=75)return"var(--accent)";if(s>=50)return"#ff6b35";if(s>=30)return"var(--yellow)";return"var(--muted)"}
-function escapeHtml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}\nfunction safePostUrl(value){try{const url=new URL(String(value||""));return ["http:","https:"].includes(url.protocol)&&url.hostname?url.href:null}catch{return null}}
-
-/* Fake 24h sparkline data from seed */
-function sparkData(seed){const pts=[];let v=30+(Math.abs(seed)%40);for(let i=0;i<12;i++){v=Math.max(5,Math.min(95,v+(Math.sin(seed+i)*8)+(seed%7)-3));pts.push(Math.round(v))}return pts}
-function drawSpark(canvas,data,color){const ctx=canvas.getContext("2d");const w=canvas.width=56;const h=canvas.height=20;ctx.clearRect(0,0,w,h);const min=Math.min(...data),max=Math.max(...data),range=max-min||1;ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=1.5;data.forEach((v,i)=>{const x=(i/(data.length-1))*w;const y=h-2-((v-min)/range)*(h-4);i===0?ctx.moveTo(x,y):ctx.lineTo(x,y)});ctx.stroke()}
+function escapeHtml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+function safePostUrl(value){try{const url=new URL(String(value||""));return ["http:","https:"].includes(url.protocol)&&url.hostname?url.href:null}catch{return null}}
 
 async function fetchFeed(k){const r=await fetch("/api/feed/"+k);if(!r.ok)throw new Error("HTTP "+r.status);return(await r.json()).posts||[]}
 function sortPosts(posts){let list=posts.filter(p=>!p.over_18);if(state.sentimentFilter)list=list.filter(p=>(p.sentiment&&p.sentiment.label)===state.sentimentFilter);switch(state.sortMode){case"hype":return[...list].sort((a,b)=>(b.hype||0)-(a.hype||0));case"hot":return[...list].sort((a,b)=>(b.ups||0)-(a.ups||0));case"comments":return[...list].sort((a,b)=>(b.num_comments||0)-(a.num_comments||0));case"new":return[...list].sort((a,b)=>(b.created_utc||0)-(a.created_utc||0));default:return list}}
@@ -198,7 +195,7 @@ function renderPosts(posts){
     const sentimentLabel=escapeHtml(s.label||"neutral"),sentimentIcon=escapeHtml(s.icon||"●");
     const safeUrl=safePostUrl(p.url)||safePostUrl(p.permalink)||"#";
     const hypeMarkup=hasHype
-      ? '<canvas class="spark" id="sp'+idx+'"></canvas><div class="hype-bar"><div class="hype-fill" style="width:'+h+'%;background:'+c+'"></div></div><div class="hype-num" style="color:'+c+'">'+h+'</div>'
+      ? '<div class="hype-bar"><div class="hype-fill" style="width:'+h+'%;background:'+c+'"></div></div><div class="hype-num" style="color:'+c+'">'+h+'</div>'
       : '<span class="hype-num" title="RSS engagement data is not available">—</span>';
     return '<a class="post-card" href="'+escapeHtml(safeUrl)+'" target="_blank" rel="noopener">'
       +'<div class="post-meta"><span class="sub-badge">'+badge+'</span><span>'+timeAgo(p.created_utc)+'</span></div>'
@@ -210,10 +207,6 @@ function renderPosts(posts){
       +'<div class="hype-wrap">'+hypeMarkup+'</div>'
       +'</div></a>';
   }).join("");
-  sorted.slice(0,40).forEach((p,idx)=>{
-    const canvas=document.getElementById("sp"+idx);
-    if(canvas&&Number.isFinite(p.hype))drawSpark(canvas,sparkData((p.id||"").split("").reduce((a,ch)=>a+ch.charCodeAt(0),0)+idx),hypeColor(p.hype));
-  });
   updateCharts(posts);
 }
 
