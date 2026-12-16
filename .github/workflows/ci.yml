@@ -1,0 +1,48 @@
+name: PulseHype checks
+
+on:
+  push:
+    branches: [main, unified]
+  pull_request:
+    branches: [main, unified]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compile Python source and tests
+        run: python -m compileall -q backend tests
+      - name: Test backend behavior
+        run: python -m unittest discover -s tests -v
+      - name: Validate inline dashboard JavaScript
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(
+              r"<script(?![^>]*\\bsrc=)[^>]*>(.*?)</script>",
+              html,
+              flags=re.IGNORECASE | re.DOTALL,
+          )
+          if not scripts:
+              raise SystemExit("No inline JavaScript was found in index.html")
+          Path("/tmp/pulsehype-inline.js").write_text("\\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/pulsehype-inline.js
