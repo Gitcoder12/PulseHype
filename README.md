@@ -124,6 +124,19 @@ This section supplements the maintainer-authored README above. The original text
 
 ---
 
+## Tests & Experiments
+
+Verified locally on Python 3.12 (`2026-12-28`, offline deterministic suite):
+
+| Check | Exact Command | Verified Result |
+|---|---|---|
+| Compile check | `python -m compileall -q backend tests` | **Passed** |
+| Backend unit & API suite | `PYTHONPATH=. pytest -q` | **6 passed, 0 failed** (0.25s) |
+
+Covers keyword sentiment classification, hype velocity bounds (`[5, 99]`) and recency decay, post enrichment contract, `/api/health` & `/api/feeds`, cache/deduplication behavior, and empty-feed handling without live network calls.
+
+---
+
 ## Repository navigation
 
 [Alphabetical file index](FILE_INDEX.md)
